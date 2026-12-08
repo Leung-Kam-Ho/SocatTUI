@@ -13,7 +13,15 @@ from .config import (
     Config, Bridge, load_config, save_config, add_bridge, update_bridge, remove_bridge
 )
 from .detector import detect_devices, USBDevice, get_platform
-from .socat import start_bridge, stop_bridge, start_all, stop_all, get_status
+from .socat import (
+    SOCAT_INSTALL_HINT,
+    get_status,
+    is_socat_available,
+    start_all,
+    start_bridge,
+    stop_all,
+    stop_bridge,
+)
 
 
 class AddBridgeScreen(ModalScreen[bool]):
@@ -326,6 +334,8 @@ class SocatTUI(App):
         """Initialize tables and detect devices on app start."""
         self._refresh_devices()
         self._refresh_bridges()
+        if not is_socat_available():
+            self.notify(SOCAT_INSTALL_HINT, severity="error", timeout=10)
 
     def _refresh_devices(self) -> None:
         """Detect and display USB devices."""
@@ -400,6 +410,9 @@ class SocatTUI(App):
             self.notify("No bridge selected", severity="warning")
             return
         bridge = self.config.bridges[table.cursor_row]
+        if not is_socat_available():
+            self.notify(SOCAT_INSTALL_HINT, severity="error", timeout=8)
+            return
         if start_bridge(bridge):
             self.notify(f"Started {bridge.name}")
         else:
@@ -421,6 +434,9 @@ class SocatTUI(App):
     @on(Button.Pressed, "#start-all-btn")
     def action_start_all(self) -> None:
         """Start all bridges."""
+        if not is_socat_available():
+            self.notify(SOCAT_INSTALL_HINT, severity="error", timeout=8)
+            return
         results = start_all(self.config)
         started = sum(1 for v in results.values() if v)
         self.notify(f"Started {started}/{len(results)} bridges")

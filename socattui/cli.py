@@ -1,15 +1,23 @@
 """CLI interface for SocatTUI."""
 
+import socket
 import sys
 import click
 
+from . import __version__
 from .config import load_config
-from .socat import start_all, stop_all, get_status, _build_socat_cmd
+from .socat import (
+    SOCAT_INSTALL_HINT,
+    get_status,
+    is_socat_available,
+    start_all,
+    stop_all,
+)
 from .detector import detect_devices
-import socket
+
 
 @click.group()
-@click.version_option(version="0.6.0")
+@click.version_option(version=__version__, prog_name="socattui")
 def cli():
     """SocatTUI - USB Serial Bridge Manager"""
     pass
@@ -28,6 +36,10 @@ def up():
     config = load_config()
     if not config.bridges:
         click.echo("No bridges configured. Run 'socattui tui' to add bridges.")
+        sys.exit(1)
+
+    if not is_socat_available():
+        click.echo(f"Error: {SOCAT_INSTALL_HINT}", err=True)
         sys.exit(1)
 
     results = start_all(config, detached=True)

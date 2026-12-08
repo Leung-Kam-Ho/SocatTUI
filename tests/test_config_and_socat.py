@@ -1,10 +1,16 @@
 """Tests for SocatTUI configuration and device target resolution."""
 
+import tomllib
 import unittest
+from pathlib import Path
 from unittest.mock import patch, MagicMock
+from click.testing import CliRunner
+
+from socattui import __version__
+from socattui.cli import cli
 from socattui.config import Bridge, Config
 from socattui.detector import USBDevice
-from socattui.socat import start_bridge, _build_socat_cmd
+from socattui.socat import start_bridge, _build_socat_cmd, is_socat_available
 
 
 class TestBridgeTargetType(unittest.TestCase):
@@ -71,6 +77,38 @@ class TestBridgeTargetType(unittest.TestCase):
         # Should NOT change device to /dev/ttyUSB5 because target_type is "device"
         self.assertEqual(b.device, "/dev/ttyUSB1")
         mock_detect.assert_not_called()
+
+
+class TestVersionAndSocatAvailability(unittest.TestCase):
+    def test_version_matches_pyproject(self):
+        pyproject_path = Path(__file__).resolve().parent.parent / "pyproject.toml"
+        with pyproject_path.open("rb") as f:
+            expected_version = tomllib.load(f)["project"]["version"]
+        self.assertEqual(__version__, expected_version)
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["--version"])
+        self.assertEqual(result.exit_code, 0)
+        self.assertIn(f"socattui, version {expected_version}", result.output)
+
+    @patch("socattui.socat.shutil.which", return_value="/opt/homebrew/bin/socat")
+    def test_is_socat_available_true(self, _mock_which):
+        self.assertTrue(is_socat_available())
+
+    @patch("socattui.socat.shutil.which", return_value=None)
+    def test_is_socat_available_false(self, _mock_which):
+        self.assertFalse(is_socat_available())
+
+    @patch("socattui.socat.is_running", return_value=False)
+    @patch("subprocess.Popen", side_effect=FileNotFoundError("socat"))
+    def test_start_bridge_missing_socat_returns_false(self, _mock_popen, _mock_running):
+        b = Bridge(
+            name="MissingSocat",
+            device="/dev/ttyUSB0",
+            port=7779,
+            target_type="device",
+        )
+        self.assertFalse(start_bridge(b, detached=True))
 
 
 if __name__ == "__main__":

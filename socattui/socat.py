@@ -1,6 +1,7 @@
 """Socat process manager for starting/stopping bridges."""
 
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -11,6 +12,21 @@ from .detector import detect_devices
 
 
 PID_DIR = Path.home() / ".config" / "socattui" / "pids"
+
+SOCAT_INSTALL_HINT = (
+    "'socat' was not found in PATH. "
+    "Install it with 'brew install socat' (macOS) or 'sudo apt install socat' (Linux)."
+)
+
+
+def find_socat() -> str | None:
+    """Return the path to the socat executable, or None if not found."""
+    return shutil.which("socat")
+
+
+def is_socat_available() -> bool:
+    """Return True if socat is available on PATH."""
+    return find_socat() is not None
 
 
 def _ensure_pid_dir() -> None:
@@ -84,7 +100,10 @@ def start_bridge(bridge: Bridge, detached: bool = True) -> bool:
             # Start in foreground (for debugging)
             subprocess.run(cmd, check=True)
         return True
-    except (subprocess.SubprocessError, FileNotFoundError) as e:
+    except FileNotFoundError:
+        print(f"Failed to start {bridge.name}: {SOCAT_INSTALL_HINT}", file=sys.stderr)
+        return False
+    except subprocess.SubprocessError as e:
         print(f"Failed to start {bridge.name}: {e}", file=sys.stderr)
         return False
 

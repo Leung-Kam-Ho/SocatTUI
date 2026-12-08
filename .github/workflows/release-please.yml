@@ -1,0 +1,81 @@
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      bump_tag:
+        description: Optional existing tag (e.g. v0.6.1) to re-run only the Homebrew bump
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.bump_tag == '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  bump-homebrew:
+    name: Bump Homebrew Formula
+    needs: release-please
+    if: >-
+      ${{
+        always() && (
+          (needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') ||
+          (github.event_name == 'workflow_dispatch' && inputs.bump_tag != '')
+        )
+      }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release tag and verify token
+        id: meta
+        env:
+          HAS_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+          INPUT_TAG: ${{ inputs.bump_tag }}
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+          RELEASE_VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          if [[ "$HAS_TOKEN" != "true" ]]; then
+            echo "::error::Missing HOMEBREW_TAP_TOKEN secret. Add a Fine-Grained PAT with Contents & Pull requests write access to Leung-Kam-Ho/homebrew-socattui."
+            exit 1
+          fi
+
+          TAG="${INPUT_TAG:-$RELEASE_TAG}"
+          VERSION="${RELEASE_VERSION:-${TAG#v}}"
+          echo "tag_name=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Update formula in homebrew-socattui
+        uses: mislav/bump-homebrew-formula-action@v4
+        with:
+          formula-name: socattui
+          formula-path: Formula/socattui.rb
+          homebrew-tap: Leung-Kam-Ho/homebrew-socattui
+          base-branch: main
+          create-pullrequest: true
+          create-branch: true
+          tag-name: ${{ steps.meta.outputs.tag_name }}
+          download-url: https://github.com/Leung-Kam-Ho/SocatTUI/archive/refs/tags/${{ steps.meta.outputs.tag_name }}.tar.gz
+          commit-message: |
+            socattui ${{ steps.meta.outputs.version }}
+
+            Automated release bump from Leung-Kam-Ho/SocatTUI@${{ steps.meta.outputs.tag_name }}.
+        env:
+          COMMITTER_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

@@ -128,7 +128,7 @@ bridges:
 ## Requirements
 
 - Python 3.12+
-- socat installed (`brew install socat` or `apt install socat`)
+- `socat` (installed automatically when installing via Homebrew; for source installs, run `brew install socat` or `sudo apt install socat`)
 
 ## Roadmap
 
